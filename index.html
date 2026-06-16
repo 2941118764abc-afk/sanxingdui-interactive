@@ -1,0 +1,1758 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>掌上青铜 — 三星堆手势交互</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  background:#0a0a0f;
+  color:#d4a843;
+  font-family:'Noto Serif SC','SimSun',serif;
+  overflow:hidden;
+  height:100vh;width:100vw;
+  user-select:none;
+}
+
+/* ── 背景 ── */
+#bg-gradient{
+  position:fixed;top:0;left:0;width:100%;height:100%;z-index:0;
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 45%,rgba(60,45,15,.12) 0%,transparent 70%),
+    radial-gradient(ellipse 50% 40% at 75% 55%,rgba(139,90,20,.06) 0%,transparent 60%),
+    #0a0a0f;
+}
+#particles{position:fixed;top:0;left:0;width:100%;height:100%;z-index:1}
+
+/* ── 左上角：标题 ── */
+#title-block{
+  position:fixed;top:32px;left:40px;z-index:30;
+  pointer-events:none;
+}
+#title-block h1{
+  font-size:clamp(22px,3.5vw,34px);
+  font-weight:700;letter-spacing:8px;
+  background:linear-gradient(135deg,#d4a843 0%,#f0d68a 40%,#d4a843 70%,#8a6914 100%);
+  background-size:200% auto;
+  -webkit-background-clip:text;background-clip:text;
+  -webkit-text-fill-color:transparent;
+  animation:shimmer 4s linear infinite;
+  filter:drop-shadow(0 0 20px rgba(212,168,67,.2));
+}
+#title-block .sub{
+  font-size:clamp(10px,1.2vw,13px);
+  color:#6a5a28;letter-spacing:3px;
+  margin-top:6px;
+}
+@keyframes shimmer{0%{background-position:200% center}100%{background-position:-200% center}}
+
+/* ── 右上角：摄像头按钮 ── */
+#top-actions{
+  position:fixed;top:32px;right:40px;z-index:30;
+  display:flex;align-items:center;gap:12px;
+}
+#cam-btn{
+  padding:8px 20px;border-radius:24px;
+  background:rgba(212,168,67,.08);
+  border:1px solid rgba(212,168,67,.2);
+  color:#d4a843;font-size:12px;letter-spacing:2px;
+  cursor:pointer;font-family:inherit;
+  transition:all .3s;
+  backdrop-filter:blur(8px);
+}
+#cam-btn:hover{
+  background:rgba(212,168,67,.18);
+  border-color:rgba(212,168,67,.4);
+  box-shadow:0 0 20px rgba(212,168,67,.1);
+}
+#cam-btn.active{
+  background:rgba(76,175,80,.12);
+  border-color:rgba(76,175,80,.3);
+  color:#81c784;
+}
+#status-dot{
+  display:flex;align-items:center;gap:6px;
+  pointer-events:none;
+}
+#status-dot .dot{
+  width:7px;height:7px;border-radius:50%;
+  background:#3a2a00;
+  transition:all .5s;
+}
+#status-dot .dot.on{background:#4caf50;box-shadow:0 0 8px rgba(76,175,80,.6)}
+#status-dot .dot.er{background:#f44336;box-shadow:0 0 8px rgba(244,67,54,.6)}
+#status-dot .dot.ld{background:#d4a843;animation:dot-pulse 1.2s infinite}
+@keyframes dot-pulse{
+  0%,100%{box-shadow:0 0 4px rgba(212,168,67,.3)}
+  50%{box-shadow:0 0 12px rgba(212,168,67,.7)}
+}
+#status-dot .label{font-size:10px;color:#5a4a20;letter-spacing:1px}
+
+/* ── 右下角：描述文字 ── */
+#desc-block{
+  position:fixed;bottom:36px;right:40px;z-index:30;
+  max-width:360px;text-align:right;
+  pointer-events:none;
+  transition:opacity .4s, transform .4s;
+}
+#desc-block .desc-name{
+  font-size:clamp(16px,2vw,20px);
+  font-weight:700;letter-spacing:2px;
+  color:#f0d68a;
+  margin-bottom:4px;
+  text-shadow:0 0 16px rgba(212,168,67,.2);
+}
+#desc-block .desc-era{
+  font-size:clamp(9px,1vw,11px);
+  color:#7a6a35;letter-spacing:1.5px;
+  margin-bottom:8px;
+}
+#desc-block .desc-text{
+  font-size:clamp(11px,1.1vw,13px);
+  color:#8a7a4a;line-height:1.9;
+  letter-spacing:0.5px;
+}
+
+/* ── 卡片横向扇形布局 ── */
+#card-stage{
+  position:fixed;top:0;left:0;width:100%;height:100%;z-index:10;
+  display:flex;align-items:center;justify-content:center;
+  perspective:1400px;
+}
+
+.artifact-card{
+  position:absolute;
+  width:clamp(160px,18vw,240px);
+  height:clamp(240px,36vh,380px);
+  border-radius:14px;
+  cursor:pointer;
+  transform-style:preserve-3d;
+  will-change:transform, opacity;
+  transition:transform .55s cubic-bezier(.23,1,.32,1),
+             opacity .55s ease,
+             filter .55s ease,
+             box-shadow .55s ease;
+}
+
+.artifact-card .card-inner{
+  width:100%;height:100%;
+  position:relative;
+  border-radius:14px;
+  overflow:hidden;
+  /* 浅色卡片底 + 金色光边 */
+  background:linear-gradient(160deg,#f8f4e8 0%,#ede5d0 60%,#d8ccaa 100%);
+  box-shadow:
+    0 0 0 1px rgba(212,168,67,.25),
+    0 0 30px rgba(212,168,67,.05),
+    0 16px 48px rgba(0,0,0,.5);
+}
+
+.artifact-card .card-img{
+  width:100%;height:100%;object-fit:cover;display:block;
+  border-radius:14px;
+  mix-blend-mode:multiply;
+  opacity:.88;
+}
+
+/* 卡面金色内边框 */
+.artifact-card .card-inner::before{
+  content:'';position:absolute;top:6px;left:6px;right:6px;bottom:6px;
+  border-radius:10px;
+  border:1px solid rgba(212,168,67,.15);
+  pointer-events:none;z-index:2;
+}
+
+/* 卡面底部渐变（名称区域） */
+.artifact-card .card-inner::after{
+  content:'';position:absolute;bottom:0;left:0;width:100%;height:40%;
+  border-radius:0 0 14px 14px;
+  background:linear-gradient(transparent,rgba(15,12,6,.85));
+  pointer-events:none;z-index:1;
+}
+
+/* 底部标签 */
+.artifact-card .card-label{
+  position:absolute;bottom:0;left:0;width:100%;
+  padding:16px 16px 18px;
+  z-index:3;
+  pointer-events:none;
+}
+.card-label h2{
+  font-size:clamp(12px,1.4vw,16px);
+  font-weight:700;letter-spacing:2px;
+  color:#f0d68a;
+  margin-bottom:2px;
+  text-shadow:0 0 12px rgba(212,168,67,.3);
+}
+.card-label .era{
+  font-size:clamp(8px,.9vw,10px);
+  color:#8a7a45;letter-spacing:1px;
+}
+
+/* ── 选中卡特殊样式 ── */
+.artifact-card.selected .card-inner{
+  box-shadow:
+    0 0 0 1.5px rgba(212,168,67,.5),
+    0 0 50px rgba(212,168,67,.12),
+    0 0 100px rgba(212,168,67,.05),
+    0 20px 60px rgba(0,0,0,.6);
+}
+
+/* 选中卡金色呼吸光晕 */
+.artifact-card.selected::after{
+  content:'';position:absolute;
+  top:-12px;left:-12px;right:-12px;bottom:-12px;
+  border-radius:20px;
+  background:radial-gradient(ellipse at center,rgba(212,168,67,.08) 0%,transparent 70%);
+  animation:glow-breathe 3s ease-in-out infinite;
+  pointer-events:none;
+}
+@keyframes glow-breathe{
+  0%,100%{opacity:.4;transform:scale(1)}
+  50%{opacity:1;transform:scale(1.04)}
+}
+
+/* ── 左右切换按钮（更小更优雅） ── */
+.nav-btn{
+  position:fixed;top:50%;z-index:20;
+  width:40px;height:40px;border-radius:50%;
+  background:rgba(212,168,67,.04);
+  border:1px solid rgba(212,168,67,.12);
+  color:#d4a843;font-size:16px;
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;
+  transition:all .25s;
+  backdrop-filter:blur(6px);
+  opacity:.6;
+}
+.nav-btn:hover{
+  opacity:1;
+  background:rgba(212,168,67,.12);
+  border-color:rgba(212,168,67,.3);
+  transform:translateY(-50%) scale(1.08);
+}
+#nav-prev{left:20px;transform:translateY(-50%)}
+#nav-next{right:20px;transform:translateY(-50%)}
+
+/* ── 手势可视化画布 ── */
+#hand-canvas{
+  position:fixed;bottom:20px;left:20px;z-index:25;
+  width:160px;height:120px;
+  border-radius:10px;
+  border:1px solid rgba(212,168,67,.1);
+  background:rgba(8,6,14,.8);
+  transform:scaleX(-1);
+  display:none;
+}
+
+/* ── 手势Toast ── */
+#gesture-toast{
+  position:fixed;top:50%;left:50%;z-index:40;
+  transform:translate(-50%,-50%) scale(.8);
+  padding:10px 28px;
+  border-radius:24px;
+  font-size:14px;letter-spacing:2px;
+  background:rgba(212,168,67,.1);
+  border:1px solid rgba(212,168,67,.2);
+  color:#f0d68a;
+  opacity:0;
+  transition:all .4s cubic-bezier(.34,1.56,.64,1);
+  pointer-events:none;
+  backdrop-filter:blur(12px);
+}
+#gesture-toast.show{
+  opacity:1;
+  transform:translate(-50%,-50%) scale(1);
+}
+
+/* ── 底部引导（极简） ── */
+#guide{
+  position:fixed;bottom:16px;left:50%;transform:translateX(-50%);
+  z-index:30;display:flex;gap:24px;
+  pointer-events:none;opacity:.3;
+  transition:opacity .5s;
+}
+#guide:hover{opacity:.7}
+.guide-item{
+  display:flex;align-items:center;gap:5px;
+  font-size:10px;color:#5a4a20;letter-spacing:1px;
+}
+.guide-icon{
+  width:22px;height:22px;border-radius:50%;
+  background:rgba(212,168,67,.05);
+  border:1px solid rgba(212,168,67,.1);
+  display:flex;align-items:center;justify-content:center;
+  font-size:10px;
+}
+
+/* ── 详情弹层 ── */
+#overlay{
+  position:fixed;top:0;left:0;width:100%;height:100%;z-index:60;
+  background:rgba(5,3,10,.94);
+  backdrop-filter:blur(24px);
+  display:none;align-items:center;justify-content:center;
+  opacity:0;transition:opacity .35s;
+  overflow-y:auto;
+}
+#overlay.show{display:flex;opacity:1}
+#overlay-card{
+  position:relative;z-index:1;
+  max-width:860px;width:92%;max-height:90vh;
+  background:rgba(18,14,8,.97);
+  border:1px solid rgba(212,168,67,.18);
+  border-radius:16px;overflow:hidden;
+  transform:scale(.88);transition:transform .4s cubic-bezier(.34,1.56,.64,1);
+  display:flex;flex-direction:column;
+}
+#overlay.show #overlay-card{transform:scale(1)}
+
+/* 详情页上半：大图区 */
+#overlay-hero{
+  position:relative;
+  width:100%;height:clamp(240px,42vh,400px);
+  overflow:hidden;flex-shrink:0;
+}
+#overlay-img{
+  width:100%;height:100%;object-fit:cover;
+  display:block;
+}
+#overlay-hero::after{
+  content:'';position:absolute;bottom:0;left:0;width:100%;height:50%;
+  background:linear-gradient(transparent,rgba(18,14,8,.97));
+  pointer-events:none;
+}
+/* 图片区左上角标签 */
+#overlay-hero .hero-tag{
+  position:absolute;top:16px;left:16px;z-index:2;
+  padding:4px 14px;border-radius:20px;
+  background:rgba(5,3,10,.65);
+  border:1px solid rgba(212,168,67,.25);
+  font-size:10px;color:#d4a843;letter-spacing:2px;
+  backdrop-filter:blur(8px);
+}
+
+/* 详情页下半：信息区 */
+#overlay-body{
+  padding:20px 28px 28px;flex:1;overflow-y:auto;
+}
+#overlay-body h2{
+  font-size:clamp(20px,2.8vw,26px);
+  color:#f0d68a;letter-spacing:3px;margin-bottom:2px;
+  text-shadow:0 0 20px rgba(212,168,67,.15);
+}
+#overlay-body .era{
+  font-size:11px;color:#7a6a35;letter-spacing:2px;margin-bottom:16px;
+}
+
+/* 信息网格 */
+.info-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:14px;
+  margin-bottom:18px;
+}
+.info-cell{
+  padding:12px 16px;
+  border-radius:10px;
+  background:rgba(212,168,67,.04);
+  border:1px solid rgba(212,168,67,.08);
+}
+.info-cell .info-label{
+  font-size:9px;color:#6a5a28;letter-spacing:2px;
+  margin-bottom:4px;text-transform:uppercase;
+}
+.info-cell .info-value{
+  font-size:14px;color:#d4a843;letter-spacing:1px;
+  font-weight:700;
+}
+
+/* 详情描述 */
+#overlay-body .desc{
+  font-size:13px;color:#b8a46a;line-height:2;
+  letter-spacing:.5px;
+  padding-top:4px;
+  border-top:1px solid rgba(212,168,67,.08);
+}
+
+/* 知识小贴士 */
+.info-tip{
+  margin-top:16px;
+  padding:12px 16px;
+  border-radius:10px;
+  background:rgba(212,168,67,.03);
+  border:1px solid rgba(212,168,67,.1);
+  border-left:3px solid rgba(212,168,67,.3);
+}
+.info-tip .tip-title{
+  font-size:10px;color:#8a7a4a;letter-spacing:2px;margin-bottom:4px;
+}
+.info-tip .tip-text{
+  font-size:12px;color:#9a8a5a;line-height:1.8;
+}
+
+#overlay-close{
+  position:absolute;top:12px;right:12px;z-index:5;
+  width:36px;height:36px;border-radius:50%;
+  background:rgba(8,6,14,.7);border:1px solid rgba(212,168,67,.2);
+  color:#d4a843;font-size:16px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  transition:all .25s;
+}
+#overlay-close:hover{
+  background:rgba(212,168,67,.15);
+  transform:rotate(90deg);
+}
+
+/* 详情弹层内粒子 */
+#overlay-particles{
+  position:absolute;top:0;left:0;width:100%;height:100%;
+  z-index:0;pointer-events:none;
+}
+
+/* ── 手势速查提示层（双手触发）── */
+#cheat-sheet{
+  position:fixed;top:0;left:0;width:100%;height:100%;z-index:55;
+  background:rgba(5,3,10,.85);
+  backdrop-filter:blur(16px);
+  display:none;align-items:center;justify-content:center;
+  opacity:0;transition:opacity .35s;
+  pointer-events:none;
+}
+#cheat-sheet.show{display:flex;opacity:1}
+#cheat-sheet .cheat-card{
+  max-width:520px;width:88%;
+  padding:28px 32px;
+  background:rgba(18,14,8,.95);
+  border:1px solid rgba(212,168,67,.2);
+  border-radius:16px;
+}
+#cheat-sheet .cheat-title{
+  font-size:16px;color:#f0d68a;letter-spacing:3px;
+  text-align:center;margin-bottom:20px;
+  text-shadow:0 0 16px rgba(212,168,67,.15);
+}
+#cheat-sheet .cheat-row{
+  display:flex;align-items:center;gap:14px;
+  padding:10px 0;
+  border-bottom:1px solid rgba(212,168,67,.06);
+}
+#cheat-sheet .cheat-row:last-child{border-bottom:none}
+#cheat-sheet .cheat-icon{
+  width:40px;height:40px;border-radius:10px;
+  background:rgba(212,168,67,.06);
+  border:1px solid rgba(212,168,67,.1);
+  display:flex;align-items:center;justify-content:center;
+  font-size:18px;flex-shrink:0;
+}
+#cheat-sheet .cheat-label{
+  font-size:13px;color:#d4a843;letter-spacing:1px;
+}
+#cheat-sheet .cheat-desc{
+  font-size:11px;color:#7a6a35;letter-spacing:.5px;margin-top:2px;
+}
+#cheat-sheet .cheat-layer{
+  display:inline-block;padding:2px 8px;border-radius:4px;
+  font-size:9px;letter-spacing:1px;margin-left:6px;
+}
+#cheat-sheet .layer-basic{background:rgba(76,175,80,.1);color:#81c784;border:1px solid rgba(76,175,80,.2)}
+#cheat-sheet .layer-adv{background:rgba(212,168,67,.1);color:#d4a843;border:1px solid rgba(212,168,67,.2)}
+#cheat-sheet .layer-expert{background:rgba(156,39,176,.1);color:#ce93d8;border:1px solid rgba(156,39,176,.2)}
+
+/* ── 加载 ── */
+#loader{
+  position:fixed;top:0;left:0;width:100%;height:100%;z-index:100;
+  background:#0a0a0f;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  transition:opacity .6s;
+}
+#loader.done{opacity:0;pointer-events:none}
+#loader .bronze-spinner{
+  width:48px;height:48px;border-radius:50%;
+  border:2px solid rgba(212,168,67,.1);
+  border-top-color:#d4a843;
+  border-right-color:rgba(212,168,67,.35);
+  animation:spin 1.2s cubic-bezier(.5,.1,.5,.9) infinite;
+}
+#loader p{margin-top:18px;font-size:12px;color:#6a5a28;letter-spacing:4px}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<div id="loader"><div class="bronze-spinner"></div><p>唤醒青铜之神</p></div>
+
+<div id="bg-gradient"></div>
+<canvas id="particles"></canvas>
+
+<!-- 左上角标题 -->
+<div id="title-block">
+  <h1>掌上青铜</h1>
+  <div class="sub">三星堆文物 · 手势交互体验</div>
+</div>
+
+<!-- 右上角按钮 + 状态 -->
+<div id="top-actions">
+  <div id="status-dot"></div>
+  <button id="cam-btn">📷 开启手势</button>
+</div>
+
+<div id="card-stage"></div>
+
+<button class="nav-btn" id="nav-prev">❮</button>
+<button class="nav-btn" id="nav-next">❯</button>
+
+<canvas id="hand-canvas"></canvas>
+
+<div id="gesture-toast"></div>
+
+<!-- 右下角描述 -->
+<div id="desc-block">
+  <div class="desc-name"></div>
+  <div class="desc-era"></div>
+  <div class="desc-text"></div>
+</div>
+
+<div id="guide">
+  <div class="guide-item"><div class="guide-icon">←→</div>摆手切换</div>
+  <div class="guide-item"><div class="guide-icon">👌</div>捏合缩放</div>
+  <div class="guide-item"><div class="guide-icon">✊</div>握拳确认</div>
+  <div class="guide-item"><div class="guide-icon">🤲</div>双手速查</div>
+</div>
+
+<!-- 手势速查提示层（双手触发） -->
+<div id="cheat-sheet">
+  <div class="cheat-card">
+    <div class="cheat-title">手势速查</div>
+    <div class="cheat-row">
+      <div class="cheat-icon">←→</div>
+      <div><div class="cheat-label">左右摆手 <span class="cheat-layer layer-basic">基础</span></div><div class="cheat-desc">切换上/下一件文物</div></div>
+    </div>
+    <div class="cheat-row">
+      <div class="cheat-icon">👌</div>
+      <div><div class="cheat-label">捏合/张开 <span class="cheat-layer layer-adv">进阶</span></div><div class="cheat-desc">缩小/放大当前卡片或图片</div></div>
+    </div>
+    <div class="cheat-row">
+      <div class="cheat-icon">✊</div>
+      <div><div class="cheat-label">握拳 <span class="cheat-layer layer-adv">进阶</span></div><div class="cheat-desc">确认打开详情 / 关闭详情</div></div>
+    </div>
+    <div class="cheat-row">
+      <div class="cheat-icon">🖐</div>
+      <div><div class="cheat-label">张开手掌 <span class="cheat-layer layer-adv">进阶</span></div><div class="cheat-desc">重置缩放，恢复正常</div></div>
+    </div>
+    <div class="cheat-row">
+      <div class="cheat-icon">✋</div>
+      <div><div class="cheat-label">悬停静止 <span class="cheat-layer layer-expert">专家</span></div><div class="cheat-desc">手静止>1秒 → 暂停粒子动画</div></div>
+    </div>
+    <div class="cheat-row">
+      <div class="cheat-icon">🤲</div>
+      <div><div class="cheat-label">双手出现 <span class="cheat-layer layer-expert">专家</span></div><div class="cheat-desc">显示本手势速查提示</div></div>
+    </div>
+  </div>
+</div>
+
+<div id="overlay">
+  <canvas id="overlay-particles"></canvas>
+  <div id="overlay-card">
+    <div id="overlay-hero">
+      <img id="overlay-img" src="" alt="">
+      <div class="hero-tag">三星堆遗址</div>
+    </div>
+    <div id="overlay-body">
+      <h2></h2>
+      <div class="era"></div>
+      <div class="info-grid">
+        <div class="info-cell">
+          <div class="info-label">出土地点</div>
+          <div class="info-value" id="info-site">—</div>
+        </div>
+        <div class="info-cell">
+          <div class="info-label">馆藏地点</div>
+          <div class="info-value" id="info-museum">—</div>
+        </div>
+        <div class="info-cell">
+          <div class="info-label">文物尺寸</div>
+          <div class="info-value" id="info-size">—</div>
+        </div>
+        <div class="info-cell">
+          <div class="info-label">文物级别</div>
+          <div class="info-value" id="info-level">—</div>
+        </div>
+      </div>
+      <div class="desc"></div>
+      <div class="info-tip" id="info-tip-block">
+        <div class="tip-title">💡 知识小贴士</div>
+        <div class="tip-text" id="info-tip">—</div>
+      </div>
+    </div>
+    <button id="overlay-close">✕</button>
+  </div>
+</div>
+
+<script type="module" src="lib/vision-wrapper.js"></script>
+<script>
+// ─── 数据 ───
+const ARTIFACTS = [
+  {id:'mask',  name:'青铜纵目面具', file:'assets/mask.jpeg',
+   era:'商晚期 · 约公元前1200年',
+   desc:'三星堆最具标志性的文物。面具眼球呈柱状前突，双耳向两侧极度展开，象征古蜀人对祖先神力的想象。其造型超现实，被誉为"世界第九大奇迹"的视觉象征。',
+   site:'三星堆遗址二号祭祀坑', museum:'三星堆博物馆', size:'宽77.4cm 高82.5cm', level:'国家一级文物',
+   tip:'纵目面具的眼球突出达16厘米，可能是古蜀人对"蚕丛"形象的再现。《华阳国志》载："蜀侯蚕丛，其目纵"，与出土文物高度吻合。'},
+  {id:'tree',  name:'青铜神树',   file:'assets/tree.jpeg',
+   era:'商晚期 · 约公元前1200年',
+   desc:'通高396厘米，现存最高青铜文物。树分九枝，枝上立鸟，树下盘龙，是古蜀人沟通天地的宇宙之树，体现"扶桑""若木"神话的实物印证。',
+   site:'三星堆遗址二号祭祀坑', museum:'三星堆博物馆', size:'高396cm', level:'禁止出境展览文物',
+   tip:'青铜神树共出土6件，以一号大神树最为完整。九鸟象征"九日居下枝"的神话，树干上的龙可能代表沟通天地的神兽。'},
+  {id:'gold',  name:'金杖',       file:'assets/gold_staff.jpeg',
+   era:'商晚期 · 约公元前1200年',
+   desc:'长143厘米，重463克。杖身饰有鱼、鸟、箭纹样，是三星堆最高权力的象征，也是中国发现最早的黄金权杖，印证古蜀与西亚文明的交流。',
+   site:'三星堆遗址一号祭祀坑', museum:'三星堆博物馆', size:'长143cm 重463g', level:'禁止出境展览文物',
+   tip:'金杖纹饰"鱼鸟箭"图案可能代表古蜀国"鱼凫"王朝的标志，鱼和箭穿透鸟头的构图暗示了权力的传承。'},
+  {id:'figure',name:'青铜大立人', file:'assets/figure.jpeg',
+   era:'商晚期 · 约公元前1200年',
+   desc:'高260.8厘米，现存最高青铜人像。立人双手环抱中空，似持某物（可能是象牙或玉琮），身穿三层华服，是三星堆祭祀活动的主祭者形象。',
+   site:'三星堆遗址二号祭祀坑', museum:'三星堆博物馆', size:'高260.8cm', level:'禁止出境展览文物',
+   tip:'大立人双手环握的中空部分呈圆筒形，有学者推测原本握持的是象牙——三星堆出土了大量象牙，可能用于祭祀仪式。'},
+  {id:'sun',   name:'青铜太阳轮', file:'assets/sun_wheel.jpeg',
+   era:'商晚期 · 约公元前1200年',
+   desc:'直径85厘米，形似方向盘，五道光芒从中心射出。学者认为这是古蜀人对太阳的崇拜物，也可能具有天文观测或祭祀方位标定功能。',
+   site:'三星堆遗址二号祭祀坑', museum:'三星堆博物馆', size:'直径85cm', level:'国家一级文物',
+   tip:'太阳轮出土时被故意砸碎并经火烧，是"燎祭"仪式的证据——古蜀人可能在祭祀后将神圣器物焚毁埋入地下。'},
+  {id:'vessel',name:'青铜尊',     file:'assets/bronze_vessel.jpeg',
+   era:'商晚期 · 约公元前1200年',
+   desc:'三星堆出土的大型青铜容酒器，肩部铸有立体的兽面纹饰，腹部饰云雷纹，造型庄重。是古蜀国祭祀典礼中盛放美酒的重要礼器，见证了古蜀与中原商文化的交流。',
+   site:'三星堆遗址二号祭祀坑', museum:'三星堆博物馆', size:'高约60cm', level:'国家一级文物',
+   tip:'三星堆青铜尊与中原商文化风格接近，但纹饰有地方特色，说明古蜀并非封闭文明，而是与中原有密切的文化交流。'},
+  {id:'gface', name:'金面铜头像', file:'assets/gold_face.jpeg',
+   era:'商晚期 · 约公元前1200年',
+   desc:'青铜人首面部贴附金箔，金面具熠熠生辉，与青铜底色形成鲜明对比。全世界仅三星堆出土此类金面头像，可能是古蜀国神职人员或贵族的象征。',
+   site:'三星堆遗址二号祭祀坑', museum:'三星堆博物馆', size:'宽约18cm 高约42cm', level:'国家一级文物',
+   tip:'金面具使用金箔捶打而成，厚度仅0.2-0.4毫米，展示了古蜀人高超的黄金加工技艺。同时期世界其他文明极少有类似做法。'},
+  {id:'jade',  name:'玉璋',       file:'assets/jade_zhang.jpeg',
+   era:'商晚期 · 约公元前1200年',
+   desc:'扁平长条形祭祀礼器，尖端上翘，表面阴刻持璋人祭祀图案。玉璋是中国古代"六器"之一，用于祭祀南方，三星堆玉璋上的刻纹是研究古蜀祭祀仪式的珍贵资料。',
+   site:'三星堆遗址一号祭祀坑', museum:'三星堆博物馆', size:'长约40cm', level:'国家一级文物',
+   tip:'三星堆玉璋上刻有"持璋祭祀图"，是了解古蜀祭祀仪式最直观的图像资料——图中小人双手持璋、跪拜祭祀，细节极为生动。'}
+];
+
+let idx = 0;
+let isPinching = false;    // 捏合状态
+let pinchScale = 1;       // 捏合缩放比例（主界面卡片）
+let mouseX = 0, mouseY = 0;
+let toastTimer = null;
+let currentStream = null;
+let detailImageScale = 1;  // 详情页图片缩放
+
+// ─── 跟手式轮播偏移 ───
+let carouselOffset = 0;     // 连续偏移量（0=当前卡居中，正=后一张，负=前一张）
+let isDragging = false;     // 手是否正在拖拽轮播
+let snapAnimId = 0;         // 吸附动画ID（用于取消旧动画）
+
+// ─── 手势分层体系 ───
+// 基础层（人人会）：左右摆手切换
+// 进阶层（有提示）：捏合张开缩放、握拳确认/关闭
+// 专家层（自己探索）：悬停暂停、双手速查
+
+const GESTURE = {
+  LOCK_DURATION: 500,       // 触发后锁定时长(ms)，防连触（原150太短）
+  SWIPE_SPEED: 0.06,        // 摆手速度阈值（归一化坐标/帧）（原0.3过高，改为更精细的判定）
+  SWIPE_FRAMES: 3,          // 摆手需连续N帧同方向才触发（防抖）
+  PINCH_CLOSE_THRESHOLD: 0.05,  // 捏合判定距离（原0.07太宽松，手自然状态就触发）
+  ZOOM_OPEN_THRESHOLD: 0.16,    // 张开判定距离（缩放用，提高门槛）
+  PINCH_DEAD_ZONE: 0.08,        // 捏合/张开之间的死区，在此区间不触发缩放
+  FIST_FRAMES: 5,               // 握拳需连续N帧确认（防误触）
+  OPEN_PALM_FRAMES: 4,          // 张开手掌需连续N帧确认
+  HOVER_STABLE_TIME: 1000,      // 悬停静止判定时间(ms)
+  HOVER_SPEED_THRESHOLD: 0.03,  // 悬停速度阈值（降低，更稳定才判定悬停）
+  HOVER_FRAMES: 45,             // 悬停需连续帧数（约0.75秒@60fps）
+};
+
+let gestureLockUntil = 0;   // 手势锁定截止时间（防连触）
+let lastGesture = '';       // 上一个触发的手势（用于日志）
+let isHovering = false;     // 悬停暂停状态
+let hoverStartTime = 0;     // 悬停开始时间
+let hoverAccumFrames = 0;   // 悬停累计稳定帧数
+let showCheatSheet = false; // 是否显示手势速查提示层
+let fistFrameCount = 0;     // 握拳连续帧计数
+let openPalmFrameCount = 0; // 张开手掌连续帧计数
+let swipeFrameCount = 0;    // 摆手连续帧计数
+let swipeDirection = 0;     // 摆手方向累积（1=右, -1=左）
+let prevWristX = undefined; // 上一帧手腕X坐标
+
+// ─── 手势驱动的粒子 ───
+let handScreenX = -9999, handScreenY = -9999; // 手掌中心屏幕坐标
+let handVisible = false;   // 是否检测到手
+let handVelX = 0, handVelY = 0; // 手掌移动速度（屏幕像素/帧）
+
+// ─── 粒子系统（手势驱动整体偏移）───
+const pCvs = document.getElementById('particles');
+const pCtx = pCvs.getContext('2d');
+const oCvs = document.getElementById('overlay-particles'); // 详情弹层粒子
+const oCtx = oCvs.getContext('2d');
+let particles = [];
+const PARTICLE_COUNT = 80; // 适中粒子数，保证流畅
+
+// 手势偏移量（平滑追踪）
+let handOffsetX = 0, handOffsetY = 0; // 当前偏移（平滑后）
+let handTargetX = 0, handTargetY = 0;  // 目标偏移（手掌位置）
+
+function createParticle(){
+  return {
+    x: Math.random()*innerWidth,
+    y: Math.random()*innerHeight,
+    r: .4 + Math.random()*2,
+    vx:(Math.random()-.5)*.12,
+    vy:(Math.random()-.5)*.12,
+    a: .06 + Math.random()*.25,
+    phase: Math.random()*Math.PI*2,
+    depth: .2 + Math.random()*.8
+  };
+}
+
+function initParticles(){
+  pCvs.width = innerWidth; pCvs.height = innerHeight;
+  oCvs.width = innerWidth; oCvs.height = innerHeight;
+  particles = [];
+  for(let i=0;i<PARTICLE_COUNT;i++){
+    particles.push(createParticle());
+  }
+  handOffsetX = 0; handOffsetY = 0;
+  handTargetX = 0; handTargetY = 0;
+}
+
+// 绘制粒子到指定 context（复用逻辑）
+function drawParticles(ctx, sw, sh){
+  const t = performance.now()*.001;
+  // 悬停暂停时粒子速度大幅降低
+  const speedMul = isHovering ? 0.08 : 1;
+
+  // ── 手势偏移平滑追踪 ──
+  if(handVisible && handScreenX > 0){
+    handTargetX = (handScreenX / sw - .5) * 2 * sw * .12;
+    handTargetY = (handScreenY / sh - .5) * 2 * sh * .08;
+  } else {
+    handTargetX = 0;
+    handTargetY = 0;
+  }
+  handOffsetX += (handTargetX - handOffsetX) * .04;
+  handOffsetY += (handTargetY - handOffsetY) * .04;
+
+  // ── 更新&绘制所有粒子 ──
+  for(const p of particles){
+    p.x += p.vx * speedMul;
+    p.y += p.vy * speedMul;
+    p.phase += .008 * speedMul;
+
+    if(p.x < -20) p.x = sw + 20;
+    if(p.x > sw + 20) p.x = -20;
+    if(p.y < -20) p.y = sh + 20;
+    if(p.y > sh + 20) p.y = -20;
+
+    const offsetX = handOffsetX * p.depth;
+    const offsetY = handOffsetY * p.depth;
+
+    const drawX = p.x + offsetX;
+    const drawY = p.y + offsetY;
+
+    const alpha = p.a * (.4 + .6*Math.sin(p.phase));
+
+    // 发光光晕
+    ctx.beginPath();
+    ctx.arc(drawX, drawY, p.r * 3, 0, Math.PI*2);
+    ctx.fillStyle = `rgba(212,168,67,${alpha * .08})`;
+    ctx.fill();
+
+    // 核心粒子
+    ctx.beginPath();
+    ctx.arc(drawX, drawY, p.r, 0, Math.PI*2);
+    ctx.fillStyle = `rgba(212,168,67,${alpha})`;
+    ctx.fill();
+  }
+
+  // ── 粒子连线（批量路径，一次 stroke）──
+  const drawCoords = particles.map(p => ({
+    x: p.x + handOffsetX * p.depth,
+    y: p.y + handOffsetY * p.depth
+  }));
+
+  ctx.beginPath(); // 批量：所有线段一个路径
+  ctx.strokeStyle = 'rgba(212,168,67,0.012)';
+  ctx.lineWidth = .3;
+  for(let i=0;i<particles.length;i++){
+    const pi = drawCoords[i];
+    for(let j=i+1;j<particles.length;j++){
+      const dx = pi.x - drawCoords[j].x;
+      const dy = pi.y - drawCoords[j].y;
+      if(Math.abs(dx) > 80 || Math.abs(dy) > 80) continue; // 快速跳过远距离
+      const d2 = dx*dx + dy*dy;
+      if(d2 < 6400){
+        ctx.moveTo(pi.x, pi.y);
+        ctx.lineTo(drawCoords[j].x, drawCoords[j].y);
+      }
+    }
+  }
+  ctx.stroke(); // 一次 stroke 替代 N 次
+}
+
+function tickParticles(){
+  const sw = innerWidth, sh = innerHeight;
+
+  // 主背景粒子（始终绘制）
+  pCtx.clearRect(0,0,pCvs.width,pCvs.height);
+  drawParticles(pCtx, sw, sh);
+
+  // 详情弹层粒子（仅弹层可见时绘制）
+  const overlay = document.getElementById('overlay');
+  if(overlay.classList.contains('show')){
+    oCvs.width = sw; oCvs.height = sh;
+    oCtx.clearRect(0,0,oCvs.width,oCvs.height);
+    drawParticles(oCtx, sw, sh);
+  }
+
+  requestAnimationFrame(tickParticles);
+}
+initParticles(); tickParticles();
+addEventListener('resize', ()=>{ initParticles(); layoutCards(); });
+
+// ─── 右下角描述更新 ───
+function updateDesc(){
+  const a = ARTIFACTS[idx];
+  const block = document.getElementById('desc-block');
+  block.querySelector('.desc-name').textContent = a.name;
+  block.querySelector('.desc-era').textContent = a.era;
+  block.querySelector('.desc-text').textContent = a.desc;
+  // 淡入动画
+  block.style.opacity = '0';
+  block.style.transform = 'translateY(8px)';
+  requestAnimationFrame(()=>{
+    block.style.transition = 'opacity .4s, transform .4s';
+    block.style.opacity = '1';
+    block.style.transform = 'translateY(0)';
+  });
+}
+
+// ─── 卡片横向扇形布局（首尾相连）───
+const stage = document.getElementById('card-stage');
+const VISIBLE_RANGE = 4; // 每侧最多可见几张
+
+// 循环最短偏移量（首尾相连核心）
+function cyclicOffset(cardIdx, selectedIdx, total){
+  let d = cardIdx - selectedIdx;
+  if(d > total/2) d -= total;
+  if(d < -total/2) d += total;
+  return d;
+}
+
+// 计算每张卡的位置参数（支持小数偏移，实现跟手滑动）
+function getCardTransform(cardIdx, baseIdx, offset, total){
+  // offset 是小数连续偏移，加上 baseIdx 得到实际视觉中心
+  const visualCenter = baseIdx + offset;
+  let d = cardIdx - visualCenter;
+  // 循环最短路径
+  if(d > total/2) d -= total;
+  if(d < -total/2) d += total;
+
+  const absOff = Math.abs(d);
+
+  // 超出可见范围 → 隐藏
+  if(absOff > VISIBLE_RANGE){
+    return { x: d * 200, y: 0, scale: 0.5, rotateY: 0, opacity: 0, blur: 5, absOff, hidden: true };
+  }
+
+  const sw = innerWidth;
+  const cardW = Math.min(220, sw*0.16);
+  const gap = cardW * 0.55;
+
+  const x = d * gap;
+  const y = absOff * 16;
+  const scale = Math.max(0.4, 1 - absOff * 0.12);
+  const rotateY = d * -4;
+  const opacity = Math.max(0.15, 1 - absOff * 0.2);
+  const blur = absOff < 0.3 ? 0 : absOff <= 2 ? absOff * 0.8 : absOff * 1.2;
+
+  return { x, y, scale, rotateY, opacity, blur, absOff, hidden: false };
+}
+
+let cardsBuilt = false;  // 标记卡片是否已创建
+
+function build(){
+  // 只在首次创建 DOM
+  if(cardsBuilt){
+    // 吸附动画会自动更新 idx 和 layoutCards
+    // 如果偏移已经为0（按钮/键盘触发），直接更新描述
+    if(Math.abs(carouselOffset) < 0.01){
+      updateDesc();
+    }
+    return;
+  }
+  const total = ARTIFACTS.length;
+  for(let i=0;i<total;i++){
+    const a = ARTIFACTS[i];
+    const div = document.createElement('div');
+    div.className = 'artifact-card' + (i===idx ? ' selected' : '');
+    div.dataset.idx = i;
+    div.innerHTML = `
+      <div class="card-inner">
+        <img class="card-img" src="${a.file}" alt="${a.name}" loading="lazy">
+        <div class="card-label">
+          <h2>${a.name}</h2>
+          <div class="era">${a.era}</div>
+        </div>
+      </div>`;
+    div.onclick = ()=>{
+      if(+div.dataset.idx !== idx){
+        idx = +div.dataset.idx;
+        build();
+        showToast(ARTIFACTS[idx].name);
+      } else {
+        openDetail(idx);
+      }
+    };
+    stage.appendChild(div);
+  }
+  cardsBuilt = true;
+  layoutCards();
+  updateDesc();
+}
+
+function layoutCards(){
+  const cards = stage.children; // 直接用 children，比 querySelectorAll 快
+  const total = ARTIFACTS.length;
+  const nearestIdx = getNearestIdx(); // 只算一次
+
+  for(let i = 0; i < cards.length; i++){
+    const card = cards[i];
+    const ci = +card.dataset.idx;
+    const tf = getCardTransform(ci, idx, carouselOffset, total);
+
+    if(tf.hidden){
+      card.style.opacity = '0';
+      card.style.pointerEvents = 'none';
+      card.style.visibility = 'hidden';
+      continue;
+    }
+    card.style.visibility = 'visible';
+    card.style.pointerEvents = 'auto';
+
+    const finalScale = tf.scale;
+    card._baseX = tf.x;
+    card._baseY = tf.y;
+    card._baseScale = finalScale;
+    card._baseRotateY = tf.rotateY;
+
+    card.style.left = '50%';
+    card.style.top = '50%';
+    card.style.opacity = tf.opacity;
+    card.style.filter = tf.blur > 0 ? `blur(${tf.blur}px) brightness(${1 - tf.absOff*0.12})` : '';
+    card.style.zIndex = 10 - Math.round(tf.absOff);
+
+    if(ci === nearestIdx){
+      card.classList.add('selected');
+    } else {
+      card.classList.remove('selected');
+    }
+
+    if(ci !== nearestIdx){
+      card.style.transform =
+        `translate(-50%,-50%)` +
+        ` translateX(${tf.x}px) translateY(${tf.y}px)` +
+        ` scale(${finalScale})` +
+        ` rotateY(${tf.rotateY}deg) rotateX(0deg) rotateZ(0deg)`;
+    }
+  }
+}
+
+// 计算当前偏移下最近的卡片索引
+function getNearestIdx(){
+  const total = ARTIFACTS.length;
+  // carouselOffset 减小（负）→ visualCenter 前移 → 下一张
+  // carouselOffset 增大（正）→ visualCenter 后移 → 上一张
+  let rawIdx = idx + Math.round(carouselOffset);
+  rawIdx = ((rawIdx % total) + total) % total;
+  return rawIdx;
+}
+
+// ─── 持续动画：选中卡浮动/倾斜/旋转/缩放 ───
+let selectedAnimPause = false; // 切换过渡期间暂停选中卡动画
+
+let _cachedSelectedCard = null; // 缓存选中卡引用，避免每帧 querySelector
+
+function animateSelected(){
+  // 统一驱动 layoutCards（拖拽和吸附动画除外，它们自己驱动）
+  if(isDragging){
+    layoutCards();
+  }
+
+  const nearestIdx = getNearestIdx();
+  // 只在切换时重新查找选中卡
+  if(!_cachedSelectedCard || +_cachedSelectedCard.dataset.idx !== nearestIdx){
+    _cachedSelectedCard = stage.querySelector(`.artifact-card[data-idx="${nearestIdx}"]`);
+  }
+  const selectedCard = _cachedSelectedCard;
+  if(!selectedCard) { requestAnimationFrame(animateSelected); return; }
+
+  // 吸附动画运行中 → 不干预
+  if(selectedAnimPause && !isDragging){ requestAnimationFrame(animateSelected); return; }
+
+  const sw = innerWidth, sh = innerHeight;
+  const t = performance.now()*.001;
+
+  const tiltY = (mouseX / sw - .5) * 8;
+  const tiltX = -(mouseY / sh - .5) * 6;
+  const floatY = Math.sin(t*1.1)*4;
+
+  const bx = selectedCard._baseX || 0;
+  const by = selectedCard._baseY || 0;
+  const bs = (selectedCard._baseScale || 1) * pinchScale;
+  const bry = selectedCard._baseRotateY || 0;
+
+  const activeFloatY = isDragging ? 0 : floatY;
+  const activeTiltY = isDragging ? 0 : tiltY;
+  const activeTiltX = isDragging ? 0 : tiltX;
+
+  selectedCard.style.transform =
+    `translate(-50%,-50%)` +
+    ` translateX(${bx}px) translateY(${by + activeFloatY}px)` +
+    ` scale(${bs})` +
+    ` rotateY(${bry + activeTiltY}deg) rotateX(${activeTiltX}deg) rotateZ(0deg)`;
+
+  requestAnimationFrame(animateSelected);
+}
+
+// ─── 切换（带滑动动画）───
+function goNext(){
+  if(isDragging) return; // 拖拽中不接受按钮切换
+  animateSnapTo(idx + 1);
+  showToast('▷ ' + ARTIFACTS[(idx + 1) % ARTIFACTS.length].name);
+}
+function goPrev(){
+  if(isDragging) return;
+  animateSnapTo(idx - 1);
+  showToast('◁ ' + ARTIFACTS[(idx - 1 + ARTIFACTS.length) % ARTIFACTS.length].name);
+}
+
+// 吸附动画：从当前 carouselOffset 平滑滑到目标 idx
+function animateSnapTo(targetIdx){
+  const total = ARTIFACTS.length;
+  let diff = targetIdx - idx;
+  if(diff > total/2) diff -= total;
+  if(diff < -total/2) diff += total;
+
+  const startOffset = carouselOffset;
+  const targetOffset = startOffset + diff;
+
+  snapAnimId++;
+  const thisAnimId = snapAnimId;
+  const duration = 400;
+  const startTime = performance.now();
+  selectedAnimPause = true;
+
+  function step(now){
+    if(thisAnimId !== snapAnimId) return;
+    const t = Math.min(1, (now - startTime) / duration);
+    const ease = 1 - Math.pow(1 - t, 3);
+
+    carouselOffset = startOffset + (targetOffset - startOffset) * ease;
+    layoutCards();
+
+    if(t < 1){
+      requestAnimationFrame(step);
+    } else {
+      idx = ((targetIdx % total) + total) % total;
+      carouselOffset = 0;
+      _cachedSelectedCard = null; // 清缓存
+      layoutCards();
+      updateDesc();
+      selectedAnimPause = false;
+    }
+  }
+  requestAnimationFrame(step);
+}
+
+// 松手后吸附到最近的卡片
+function snapToNearest(){
+  const total = ARTIFACTS.length;
+  const nearestOffset = Math.round(carouselOffset);
+  let targetIdx = idx + nearestOffset;
+  targetIdx = ((targetIdx % total) + total) % total;
+
+  const startOffset = carouselOffset;
+  const animDiff = -startOffset; // 目标 offset=0
+
+  snapAnimId++;
+  const thisAnimId = snapAnimId;
+  const duration = 350;
+  const startTime = performance.now();
+  selectedAnimPause = true;
+
+  function step(now){
+    if(thisAnimId !== snapAnimId) return;
+    const t = Math.min(1, (now - startTime) / duration);
+    const ease = 1 - Math.pow(1 - t, 3);
+
+    carouselOffset = startOffset + animDiff * ease;
+    layoutCards();
+
+    if(t < 1){
+      requestAnimationFrame(step);
+    } else {
+      idx = targetIdx;
+      carouselOffset = 0;
+      _cachedSelectedCard = null;
+      layoutCards();
+      updateDesc();
+      selectedAnimPause = false;
+    }
+  }
+  requestAnimationFrame(step);
+}
+
+// ─── 鼠标/触摸 ───
+document.addEventListener('mousemove', e=>{ mouseX=e.clientX; mouseY=e.clientY; });
+document.addEventListener('touchmove', e=>{
+  if(e.touches.length){
+    mouseX=e.touches[0].clientX; mouseY=e.touches[0].clientY;
+  }
+},{passive:true});
+
+// ─── 左右按钮 ───
+document.getElementById('nav-prev').onclick = goPrev;
+document.getElementById('nav-next').onclick = goNext;
+
+// ─── 键盘 ───
+document.addEventListener('keydown', e=>{
+  if(e.key==='ArrowLeft'||e.key==='a') goPrev();
+  if(e.key==='ArrowRight'||e.key==='d') goNext();
+  if(e.key==='Enter'||e.key===' '){ e.preventDefault(); openDetail(idx); }
+  if(e.key==='Escape') closeDetail();
+});
+
+// ─── 触摸滑动（也改为跟手式）──
+let touchStartX=0;
+let touchDragging=false;
+let touchDragBaseX=0;
+let touchDragBaseOffset=0;
+document.addEventListener('touchstart', e=>{
+  touchStartX=e.touches[0].clientX;
+  touchDragging=false;
+  touchDragBaseX=e.touches[0].clientX;
+  touchDragBaseOffset=carouselOffset;
+},{passive:true});
+document.addEventListener('touchmove', e=>{
+  if(e.touches.length){
+    const dx = e.touches[0].clientX - touchStartX;
+    if(Math.abs(dx) > 10 && !touchDragging){
+      touchDragging = true;
+      snapAnimId++;
+    }
+    if(touchDragging){
+      const total = ARTIFACTS.length;
+      const cardGap = Math.min(220, innerWidth*0.16) * 0.55;
+      const pxToOffset = 1 / cardGap; // 滑过1个卡片间距 = offset变1
+      // 手指向右滑 → clientX增大 → offset增大 → 下一张
+      carouselOffset = touchDragBaseOffset + (e.touches[0].clientX - touchDragBaseX) * pxToOffset;
+      if(carouselOffset > total / 2) carouselOffset -= total;
+      if(carouselOffset < -total / 2) carouselOffset += total;
+      layoutCards();
+    }
+  }
+},{passive:true});
+document.addEventListener('touchend', e=>{
+  if(touchDragging){
+    touchDragging = false;
+    snapToNearest();
+  } else {
+    const dx=e.changedTouches[0].clientX - touchStartX;
+    if(Math.abs(dx)>50){ dx>0? goNext() : goPrev(); }
+  }
+});
+
+// ─── 详情弹层 ──
+function openDetail(i){
+  const a=ARTIFACTS[i];
+  document.getElementById('overlay-img').src=a.file;
+  document.querySelector('#overlay-body h2').textContent=a.name;
+  document.querySelector('#overlay-body .era').textContent=a.era;
+  document.querySelector('#overlay-body .desc').textContent=a.desc;
+  // 详细信息
+  document.getElementById('info-site').textContent=a.site||'—';
+  document.getElementById('info-museum').textContent=a.museum||'—';
+  document.getElementById('info-size').textContent=a.size||'—';
+  document.getElementById('info-level').textContent=a.level||'—';
+  // 知识小贴士
+  const tipBlock = document.getElementById('info-tip-block');
+  if(a.tip){
+    document.getElementById('info-tip').textContent=a.tip;
+    tipBlock.style.display='block';
+  } else {
+    tipBlock.style.display='none';
+  }
+  document.getElementById('overlay').classList.add('show');
+}
+function closeDetail(){
+  document.getElementById('overlay').classList.remove('show');
+  detailImageScale = 1;
+  const img = document.getElementById('overlay-img');
+  img.style.transition = 'transform .3s ease';
+  img.style.transform = 'scale(1)';
+}
+document.getElementById('overlay-close').onclick = closeDetail;
+document.getElementById('overlay').addEventListener('click', e=>{ if(e.target===e.currentTarget) closeDetail(); });
+
+// ─── Toast ──
+function showToast(msg){
+  const el=document.getElementById('gesture-toast');
+  el.textContent=msg; el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>el.classList.remove('show'),900);
+}
+
+// ─── 摄像头按钮 ──
+let cameraOn = false;
+const camBtn = document.getElementById('cam-btn');
+camBtn.onclick = ()=>{
+  if(!cameraOn){
+    initCamera();
+  } else {
+    stopCamera();
+    cameraOn = false;
+    camBtn.textContent = '📷 开启手势';
+    camBtn.classList.remove('active');
+  }
+};
+
+// ─── MediaPipe Hands ───
+const handCvs = document.getElementById('hand-canvas');
+const handCtx = handCvs.getContext('2d');
+let videoEl, handsReady=false;
+
+function setStatus(type, msg){
+  const dot = document.getElementById('status-dot');
+  if(!dot) return;
+  dot.innerHTML = '<div class="dot '+type+'"></div><span class="label">'+msg+'</span>';
+}
+
+function stopCamera(){
+  if(currentStream){
+    currentStream.getTracks().forEach(t=>t.stop());
+    currentStream = null;
+  }
+  if(videoEl){
+    videoEl.srcObject = null;
+    videoEl.remove();
+    videoEl = null;
+  }
+  handsReady = false;
+  handVisible = false;
+  handScreenX = -9999; handScreenY = -9999;
+  document.getElementById('hand-canvas').style.display='none';
+  setStatus('er', '摄像头已断开');
+  removeRetryButton();
+}
+
+// ── 调试 ──
+let debugLog = [];
+function dlog(msg){
+  debugLog.push(msg);
+  if(debugLog.length > 200) debugLog.shift();
+  console.log('[CAM]', msg);
+}
+
+async function initCamera(){
+  dlog('initCamera() 开始');
+  stopCamera();
+
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    dlog('mediaDevices 不可用');
+    setStatus('er', '手势需Chrome浏览器');
+    addRetryButton();
+    return;
+  }
+
+  videoEl = document.createElement('video');
+  videoEl.setAttribute('autoplay','');
+  videoEl.setAttribute('playsinline','');
+  videoEl.setAttribute('muted','');
+  videoEl.style.display='none';
+  document.body.appendChild(videoEl);
+
+  try {
+    dlog('请求摄像头...');
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode:'user', width:{ideal:320}, height:{ideal:240} }
+    });
+    currentStream = stream;
+    videoEl.srcObject = stream;
+    dlog('摄像头已获取! track数:' + stream.getVideoTracks().length);
+    await videoEl.play();
+    dlog('video.play() 成功');
+    setStatus('ld', '加载手势模型…');
+    removeRetryButton();
+    initHands();
+  } catch(e){
+    dlog('摄像头错误: ' + e.name + ' - ' + e.message);
+    let msg = '摄像头不可用';
+    if(e.name==='NotAllowedError') msg = '请允许摄像头权限';
+    else if(e.name==='NotFoundError') msg = '未检测到摄像头';
+    else if(e.name==='NotReadableError') msg = '摄像头被占用';
+    else if(e.name==='OverconstrainedError') msg = '摄像头参数不匹配';
+    else if(e.name==='SecurityError') msg = '需HTTPS才能用摄像头';
+    else if(e.name==='AbortError') msg = '摄像头启动中断';
+    else msg = e.name || '摄像头错误';
+    setStatus('er', msg);
+    addRetryButton();
+  }
+}
+
+// ── 重试按钮 ──
+function addRetryButton(){
+  removeRetryButton();
+  const btn = document.createElement('button');
+  btn.id = 'retry-camera';
+  btn.textContent = '🔄 重连';
+  btn.style.cssText = `
+    position:fixed;top:66px;right:40px;z-index:31;
+    padding:5px 12px;border-radius:16px;
+    background:rgba(212,168,67,.08);border:1px solid rgba(212,168,67,.2);
+    color:#d4a843;font-size:10px;letter-spacing:1px;
+    cursor:pointer;font-family:inherit;
+    transition:all .2s;
+  `;
+  btn.onclick = ()=>{ btn.remove(); initCamera(); };
+  document.body.appendChild(btn);
+}
+function removeRetryButton(){
+  const b = document.getElementById('retry-camera');
+  if(b) b.remove();
+}
+
+async function initHands(){
+  if(typeof Hands==='undefined'){
+    let waited = 0;
+    while((typeof window.HandLandmarker==='undefined' || !window.__mediaPipeReady) && waited < 8000){
+      await new Promise(r=>setTimeout(r,200));
+      waited += 200;
+    }
+    dlog('等待 Vision JS: ' + waited + 'ms, HandLandmarker=' + (typeof window.HandLandmarker!=='undefined'?'yes':'no'));
+    if(typeof window.HandLandmarker==='undefined'){
+      console.warn('MediaPipe Vision JS 未加载');
+      setStatus('er', '手势模型加载失败');
+      addRetryButton();
+      return;
+    }
+  }
+
+  try {
+    dlog('加载 HandLandmarker 模型...');
+    const visionWasm = await window.FilesetResolver.forVisionTasks(
+      new URL('lib/', window.location.href).href
+    );
+    dlog('FilesetResolver 成功');
+
+    const handLandmarker = await window.HandLandmarker.createFromOptions(
+      visionWasm,
+      {
+        baseOptions: {
+          modelAssetPath: 'lib/hand_landmarker.task',
+          delegate: 'GPU'
+        },
+        numHands: 2,
+        runningMode: 'VIDEO',
+        minHandDetectionConfidence: 0.7,
+        minHandPresenceConfidence: 0.6,
+        minTrackingConfidence: 0.6
+      }
+    );
+    dlog('HandLandmarker 模型加载成功!');
+
+    async function detectLoop(){
+      if(videoEl && videoEl.readyState>=2){
+        try{
+          const results = await handLandmarker.detectForVideo(videoEl, performance.now());
+          onHand(results);
+        }catch(e){ dlog('detect 错误:'+e.message); }
+      }
+      requestAnimationFrame(detectLoop);
+    }
+    detectLoop();
+
+    handsReady=true;
+    cameraOn = true;
+    camBtn.textContent = '📷 关闭手势';
+    camBtn.classList.add('active');
+    dlog('✅ 手势识别已就绪');
+    setStatus('on', '手势识别就绪');
+    document.getElementById('hand-canvas').style.display='block';
+  }catch(e){
+    console.warn('HandLandmarker 初始化失败',e);
+    const errMsg = e.message || String(e);
+    dlog('初始化错误: ' + errMsg);
+    setStatus('er', '模型初始化失败: ' + errMsg.substring(0,40));
+    addRetryButton();
+  }
+}
+
+// 手势关键点连线
+const HAND_CONNECTIONS = [
+  [0,1],[1,2],[2,3],[3,4],
+  [0,5],[5,6],[6,7],[7,8],
+  [0,9],[9,10],[10,11],[11,12],
+  [0,13],[13,14],[14,15],[15,16],
+  [0,17],[17,18],[18,19],[19,20],
+  [5,9],[9,13],[13,17]
+];
+
+function drawHand(lm){
+  handCvs.width=160; handCvs.height=120;
+  handCtx.clearRect(0,0,160,120);
+  for(const p of lm){
+    const x=p.x*160, y=p.y*120;
+    handCtx.beginPath();
+    handCtx.arc(x,y,2.5,0,Math.PI*2);
+    handCtx.fillStyle='rgba(212,168,67,.8)';
+    handCtx.fill();
+  }
+  handCtx.strokeStyle='rgba(212,168,67,.35)';
+  handCtx.lineWidth=1.2;
+  for(const [i,j] of HAND_CONNECTIONS){
+    const a=lm[i],b=lm[j];
+    handCtx.beginPath();
+    handCtx.moveTo(a.x*160, a.y*120);
+    handCtx.lineTo(b.x*160, b.y*120);
+    handCtx.stroke();
+  }
+}
+
+function onHand(results){
+  handCtx.clearRect(0,0,handCvs.width,handCvs.height);
+  const landmarks = results.landmarks || results.multiHandLandmarks;
+  const now = Date.now();
+  const overlayOpen = document.getElementById('overlay').classList.contains('show');
+
+  // ═══════════════════════════════════════════
+  // 专家层：双手检测 → 显示手势速查提示层
+  // ═══════════════════════════════════════════
+  if(landmarks && landmarks.length >= 2){
+    if(!showCheatSheet){
+      showCheatSheet = true;
+      const cs = document.getElementById('cheat-sheet');
+      cs.classList.add('show');
+    }
+    drawHand(landmarks[0]);
+    drawHand(landmarks[1]);
+
+    const lm0 = landmarks[0];
+    const pc0 = {
+      x: (lm0[0].x+lm0[5].x+lm0[9].x+lm0[13].x+lm0[17].x)/5,
+      y: (lm0[0].y+lm0[5].y+lm0[9].y+lm0[13].y+lm0[17].y)/5
+    };
+    handScreenX = (1-pc0.x)*innerWidth;
+    handScreenY = pc0.y*innerHeight;
+    handVisible = true;
+
+    // 双手期间重置所有单手计数器
+    fistFrameCount = 0;
+    openPalmFrameCount = 0;
+    swipeFrameCount = 0;
+    swipeDirection = 0;
+    return;
+  } else if(showCheatSheet){
+    showCheatSheet = false;
+    document.getElementById('cheat-sheet').classList.remove('show');
+  }
+
+  if(!landmarks||!landmarks.length){
+    if(isPinching){
+      isPinching = false;
+      if(!overlayOpen) pinchScale = 1;
+    }
+    handVisible = false;
+    if(isHovering){
+      isHovering = false;
+      hoverAccumFrames = 0;
+    }
+    // 手消失时重置帧计数器
+    fistFrameCount = 0;
+    openPalmFrameCount = 0;
+    swipeFrameCount = 0;
+    swipeDirection = 0;
+    prevWristX = undefined;
+    // 手消失 → 如果正在拖拽，执行吸附
+    if(isDragging){
+      isDragging = false;
+      snapToNearest();
+    }
+    return;
+  }
+
+  const lm = landmarks[0];
+  drawHand(lm);
+
+  // ── 提取手掌中心并转为屏幕坐标（驱动粒子）───
+  const palmCenter = {
+    x: (lm[0].x + lm[5].x + lm[9].x + lm[13].x + lm[17].x) / 5,
+    y: (lm[0].y + lm[5].y + lm[9].y + lm[13].y + lm[17].y) / 5
+  };
+  const newSX = (1 - palmCenter.x) * innerWidth;
+  const newSY = palmCenter.y * innerHeight;
+  handVelX = newSX - handScreenX;
+  handVelY = newSY - handScreenY;
+  handScreenX = newSX;
+  handScreenY = newSY;
+  handVisible = true;
+
+  // ── 手势关键点 ──
+  const wrist    = lm[0];
+  const thumbTip = lm[4],  thumbIp  = lm[3];
+  const indexTip = lm[8],  indexPip = lm[6], indexMcp = lm[5];
+  const middleTip= lm[12], middlePip= lm[10], middleMcp = lm[9];
+  const ringTip  = lm[16], ringPip  = lm[14];
+  const pinkyTip = lm[20], pinkyPip = lm[18], pinkyMcp = lm[17];
+
+  // ── 手指伸展判断 ──
+  const indexUp  = indexTip.y  < indexPip.y;
+  const middleUp = middleTip.y < middlePip.y;
+  const ringUp   = ringTip.y   < ringPip.y;
+  const pinkyUp  = pinkyTip.y  < pinkyPip.y;
+
+  // 捏合/张开距离
+  const pinchDist = Math.hypot(thumbTip.x-indexTip.x, thumbTip.y-indexTip.y);
+
+  // ── 锁定期间只允许持续缩放和粒子追踪 ──
+  const isLocked = now < gestureLockUntil;
+
+  // ═══════════════════════════════════════════
+  // 进阶层①：捏合 → 缩小 / 张开 → 放大（带死区）
+  // ═══════════════════════════════════════════
+  if(pinchDist < GESTURE.PINCH_CLOSE_THRESHOLD){
+    // 捏合时结束拖拽并吸附
+    if(isDragging){ isDragging = false; snapToNearest(); }
+    // 捏合（缩小）—— 必须足够近才触发
+    if(!isPinching){
+      isPinching = true;
+      lastGesture = 'pinch';
+      showToast('👌 缩小');
+    }
+    // 重置其他手势计数器
+    fistFrameCount = 0;
+    openPalmFrameCount = 0;
+    swipeFrameCount = 0;
+
+    if(overlayOpen){
+      const t = Math.max(0, Math.min(1, (GESTURE.PINCH_CLOSE_THRESHOLD - pinchDist) / 0.03));
+      detailImageScale = 1 - t * 0.3;
+      const img = document.getElementById('overlay-img');
+      img.style.transform = `scale(${detailImageScale})`;
+      img.style.transition = 'none';
+    } else {
+      const t = Math.max(0, Math.min(1, (GESTURE.PINCH_CLOSE_THRESHOLD - pinchDist) / 0.03));
+      pinchScale = 1 - t * 0.25;
+    }
+    return;
+  }
+
+  if(pinchDist > GESTURE.ZOOM_OPEN_THRESHOLD && indexUp && middleUp){
+    // 张开时结束拖拽并吸附
+    if(isDragging){ isDragging = false; snapToNearest(); }
+    // 张开（放大）—— 食指+中指伸展 + 拇指食指距离够大
+    if(!isPinching){
+      isPinching = true;
+      lastGesture = 'zoom';
+      showToast('🔍 放大');
+    }
+    fistFrameCount = 0;
+    openPalmFrameCount = 0;
+    swipeFrameCount = 0;
+
+    if(overlayOpen){
+      const t = Math.max(0, Math.min(1, (pinchDist - GESTURE.ZOOM_OPEN_THRESHOLD) / 0.06));
+      detailImageScale = 1 + t * 0.6;
+      const img = document.getElementById('overlay-img');
+      img.style.transform = `scale(${detailImageScale})`;
+      img.style.transition = 'none';
+      showToast('🔍 ' + Math.round(detailImageScale * 100) + '%');
+    } else {
+      const t = Math.max(0, Math.min(1, (pinchDist - GESTURE.ZOOM_OPEN_THRESHOLD) / 0.06));
+      pinchScale = 1 + t * 0.45;
+    }
+    return;
+  }
+
+  // 死区内：捏合/张开都不触发，但保持当前缩放状态
+  // 松开到死区外 → 恢复缩放
+  if(isPinching && pinchDist >= GESTURE.PINCH_CLOSE_THRESHOLD && pinchDist <= GESTURE.ZOOM_OPEN_THRESHOLD){
+    isPinching = false;
+    if(overlayOpen && Math.abs(detailImageScale - 1) > 0.02){
+      detailImageScale += (1 - detailImageScale) * 0.15;
+      const img = document.getElementById('overlay-img');
+      img.style.transition = 'transform .3s ease';
+      img.style.transform = `scale(${detailImageScale})`;
+    } else if(!overlayOpen && Math.abs(pinchScale - 1) > 0.005){
+      pinchScale += (1 - pinchScale) * 0.15;
+      if(Math.abs(pinchScale - 1) < 0.005) pinchScale = 1;
+    } else {
+      pinchScale = 1;
+      detailImageScale = 1;
+    }
+  }
+
+  // ═══════════════════════════════════════════
+  // 进阶层②：握拳 → 确认/关闭（需连续帧确认）
+  // ═══════════════════════════════════════════
+  const isFist = !indexUp && !middleUp && !ringUp && !pinkyUp;
+
+  if(isFist){
+    fistFrameCount++;
+    openPalmFrameCount = 0; // 互斥：重置手掌张开计数
+    if(fistFrameCount >= GESTURE.FIST_FRAMES && !isLocked){
+      // 握拳时结束拖拽并吸附
+      if(isDragging){ isDragging = false; /* snapToNearest will happen via layoutCards */ }
+      gestureLockUntil = now + GESTURE.LOCK_DURATION;
+      fistFrameCount = 0; // 触发后重置
+
+      if(overlayOpen){
+        closeDetail();
+        detailImageScale = 1;
+        const img = document.getElementById('overlay-img');
+        img.style.transition = 'transform .3s ease';
+        img.style.transform = 'scale(1)';
+        showToast('✊ 关闭详情');
+      } else {
+        openDetail(idx);
+        showToast('📖 ' + ARTIFACTS[idx].name);
+      }
+      lastGesture = 'fist';
+      return;
+    }
+  } else {
+    // 不再握拳 → 计数器缓慢衰减（而非直接清零，避免手抖闪烁）
+    if(fistFrameCount > 0) fistFrameCount = Math.max(0, fistFrameCount - 2);
+  }
+
+  // ═══════════════════════════════════════════
+  // 进阶层③：张开手掌 → 重置缩放（需连续帧确认）
+  // ═══════════════════════════════════════════
+  const isOpen = indexUp && middleUp && ringUp && pinkyUp;
+
+  if(isOpen){
+    openPalmFrameCount++;
+    fistFrameCount = 0; // 互斥
+    if(openPalmFrameCount >= GESTURE.OPEN_PALM_FRAMES){
+      let didReset = false;
+      if(overlayOpen && Math.abs(detailImageScale - 1) > 0.02){
+        detailImageScale = 1;
+        const img = document.getElementById('overlay-img');
+        img.style.transition = 'transform .3s ease';
+        img.style.transform = 'scale(1)';
+        didReset = true;
+      }
+      if(!overlayOpen && Math.abs(pinchScale - 1) > 0.005){
+        pinchScale = 1;
+        didReset = true;
+      }
+      if(didReset) showToast('🖐 重置缩放');
+
+      isHovering = false;
+      hoverAccumFrames = 0;
+      // 张开手掌确认后不 return，允许继续判定摆手
+    }
+  } else {
+    if(openPalmFrameCount > 0) openPalmFrameCount = Math.max(0, openPalmFrameCount - 2);
+  }
+
+  // ═══════════════════════════════════════════
+  // 基础层：跟手式滑动 → 手左右移动时卡片实时跟手，松手后吸附
+  // ═══════════════════════════════════════════
+  if(!overlayOpen){
+    if(prevWristX === undefined) prevWristX = wrist.x;
+    const dx = wrist.x - prevWristX;
+    prevWristX = wrist.x;
+
+    // 手有水平移动 → 拖拽模式，增量式更新偏移
+    const moveThreshold = GESTURE.SWIPE_SPEED * 0.3;
+    if(Math.abs(dx) > moveThreshold){
+      if(!isDragging){
+        isDragging = true;
+        snapAnimId++; // 取消正在进行的吸附动画
+      }
+      // 用户要求：食指向左 → 图片向右移动（反向，类似拖滚动条）
+      // MediaPipe 原始坐标：手向左 → wrist.x 增大 → dx > 0
+      // 需求：dx > 0（手向左）→ 图片向右 → 卡片整体右移 → 前一张卡进入视野 → 上一张 → offset 增大
+      //       dx < 0（手向右）→ 图片向左 → 下一张 → offset 减小
+      // 等等，offset 增大 = visualCenter 增大 = 下一个 idx 居中 = 下一张... 
+      // 不对。重新算：offset=0 时 idx 居中，offset=1 时 idx+1 居中（下一张）
+      // 图片向右移 = 当前卡往右走 = 右边空间留出 = 左边的上一张进来？ 不对
+      // 图片向右移 = 当前卡往右走 = 右边是空的 = 左边没有卡进来 = 其实是卡片整体右移
+      // 在轮播里：卡片整体右移 = 当前卡移到右边 = 下一张从左边进来 = 下一张居中 = offset 增大
+      // 不，"图片向右"= 用户看到的图片往右移动 = 当前选中的文物图往右边滑过去
+      // 当前卡往右 → 下一张从左进入 → 但这是 offset 减小（因为 d=cardIdx-visualCenter，视觉中心左移）
+      // 
+      // 换个思路直接看 x 坐标：
+      // getCardTransform: x = d * gap, d = cardIdx - visualCenter
+      // offset 增大 → visualCenter 增大 → 当前 idx 的 d = idx - (idx + offset) = -offset
+      // x = -offset * gap → offset 增大 → x 减小（更左） → 图片往左移
+      // 所以 offset 增大 = 图片往左 = 下一张从右边进来
+      //
+      // 食指向左 → 图片向右 → offset 减小 ✓ (carouselOffset -= dx)
+      // 食指向右 → 图片向左 → offset 增大 ✓ (carouselOffset -= dx，dx<0时offset增大)
+      const sensitivity = 6;
+      carouselOffset -= dx * sensitivity;
+
+      // 循环限制
+      const total = ARTIFACTS.length;
+      if(carouselOffset > total / 2) carouselOffset -= total;
+      if(carouselOffset < -total / 2) carouselOffset += total;
+    }
+
+    if(isDragging){
+      // 手静止 → 累积静止帧
+      if(Math.abs(dx) < moveThreshold * 0.5){
+        swipeFrameCount++;
+        if(swipeFrameCount > 20){ // 约0.33秒静止
+          isDragging = false;
+          swipeFrameCount = 0;
+          snapToNearest();
+        }
+      } else {
+        swipeFrameCount = 0;
+      }
+    }
+  }
+
+  // ═══════════════════════════════════════════
+  // 专家层：悬停静止 → 暂停粒子（更长帧数确认）
+  // ═══════════════════════════════════════════
+  const palmSpeed = Math.sqrt(handVelX*handVelX + handVelY*handVelY) / innerWidth;
+  if(palmSpeed < GESTURE.HOVER_SPEED_THRESHOLD){
+    hoverAccumFrames++;
+    if(hoverAccumFrames > GESTURE.HOVER_FRAMES && !isHovering){
+      isHovering = true;
+      hoverStartTime = now;
+      showToast('✋ 悬停暂停');
+      lastGesture = 'hover';
+    }
+  } else {
+    if(isHovering){
+      isHovering = false;
+      showToast('▶ 恢复');
+    }
+    hoverAccumFrames = 0;
+  }
+}
+
+// ─── 启动 ───
+build();
+animateSelected();
+
+// 隐藏 loader
+setTimeout(()=>{
+  document.getElementById('loader').classList.add('done');
+  setTimeout(()=>document.getElementById('loader').style.display='none',700);
+},1200);
+
+console.log('%c🏛️ 掌上青铜 V2 — 塔罗牌布局','font-size:14px;color:#d4a843');
+</script>
+</body>
+</html>
